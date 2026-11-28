@@ -471,16 +471,16 @@ function reportHtml(date){
   date=date||today();var d=new Date(date+'T00:00:00'),ds=d.getDate()+' '+d.toLocaleString('en-GB',{month:'short'})+' '+d.getFullYear();
   var rows=dayRows(date);
   var bd='border:1.5px solid #000;',td='style="'+bd+'padding:7px 8px;font-size:15px;text-align:center" dir="auto"';
-  var h='<div style="font-family:Arial,Tahoma,sans-serif;color:#000;background:#fff;padding:0">';
+  var h='<div style="font-family:Arial,Tahoma,sans-serif;color:#000;background:#fff;padding:0;direction:ltr;text-align:left">';
   h+='<div style="'+bd+'text-align:center;font-size:24px;font-weight:700;padding:16px">'+esc(S.settings.company)+' Daily Plan</div>';
-  h+='<div style="'+bd+'border-top:0;padding:10px 6px;font-size:16px;font-weight:700">Date: <u>&nbsp;&nbsp;&nbsp;'+esc(ds)+'&nbsp;&nbsp;&nbsp;</u></div>';
-  h+='<div style="'+bd+'border-top:0;padding:10px 6px;font-size:16px;font-weight:700">Sales Agent: '+esc(S.settings.agent)+'</div>';
+  h+='<div style="'+bd+'border-top:0;padding:8px 8px 14px;font-size:16px;font-weight:700;direction:ltr;text-align:left">Date:<br><span style="display:inline-block;border-bottom:1.5px solid #000;min-width:240px;padding:4px 8px 0 8px;margin-top:4px">'+esc(ds)+'</span></div>';
+  h+='<div style="'+bd+'border-top:0;padding:10px 8px;font-size:16px;font-weight:700;direction:ltr;text-align:left">Sales Agent: '+esc(S.settings.agent)+'</div>';
   h+='<table style="width:100%;border-collapse:collapse;direction:ltr"><tr>';
-  ['S.No.','Company Name','Area','Name/ Position','Phone Number','Remarks'].forEach(function(x){h+='<th style="'+bd+'padding:10px;font-size:15px">'+x+'</th>'});
+  ['S.No.','Company Name','Area','Name/ Position','Phone Number','Remarks'].forEach(function(x){h+='<th style="'+bd+'padding:10px;font-size:15px;text-align:center">'+x+'</th>'});
   h+='</tr>';
   rows.forEach(function(r,i){
     var c=r.c,l=r.l,dn=r.done;
-    h+='<tr><td '+td+'>'+(i+1)+'</td><td '+td+'>'+esc(c.name)+'</td><td '+td+'>'+esc(c.area||c.zone||'')+'</td><td '+td+'>'+esc([(l&&l.contact)||c.contact||'',(l&&l.pos)||c.position||''].filter(Boolean).join(' / '))+'</td><td '+td+' dir="ltr">'+esc(c.phone)+'</td><td '+td+'>'+(dn?esc((l&&l.note)||'تمت الزيارة'):'لم تتم الزيارة')+'</td></tr>';
+    h+='<tr><td '+td+'><u>'+(i+1)+'</u></td><td '+td.replace('text-align:center','text-align:left')+'>'+esc(c.name)+'</td><td '+td+'>'+esc(c.area||c.zone||'')+'</td><td '+td+'>'+esc([(l&&l.contact)||c.contact||'',(l&&l.pos)||c.position||''].filter(Boolean).join(' / '))+'</td><td '+td+' dir="ltr">'+esc(c.phone)+'</td><td '+td+'>'+(dn?esc((l&&l.note)||'تمت الزيارة'):'لم تتم الزيارة')+'</td></tr>';
   });
   return h+'</table></div>';
 }
