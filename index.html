@@ -118,14 +118,21 @@ function dist(a,b){if(a.lat!=null&&b.lat!=null)return hav(a,b);return (a.area&&a
 function okGeo(c){return c.lat!=null&&(c.gps||c.gk===gkey(c))}
 function gkey(c){return (c.address||'')+'|'+(c.area||'')}
 function generate(){
-  var t=today(),max=Math.max(1,+S.settings.max||7);
+  var t=today(),max=Math.max(1,+S.settings.max||7),gap=Math.max(0,+S.settings.gap||7);
+  function age(c){return c.last?Math.round((new Date(t+'T00:00:00')-new Date(c.last+'T00:00:00'))/864e5):9999}
   var due=S.customers.filter(function(c){return c.last!==t});
-  due.sort(function(a,b){return (a.last||'').localeCompare(b.last||'')});
-  var ids=[];
+  due.sort(function(a,b){return age(b)-age(a)});
+  var elig=due.filter(function(c){return age(c)>=gap}),ids=[];
   if(due.length){
-    var seed=due[0],pool=due.slice(1);
-    pool.sort(function(a,b){return dist(seed,a)-dist(seed,b)});
-    var rest=pool.slice(0,max-1),route=[seed];
+    var picked;
+    if(elig.length>=max){
+      var seed=elig[0];
+      picked=[seed].concat(elig.slice(1).sort(function(a,b){return dist(seed,a)-dist(seed,b)}).slice(0,max-1));
+    }else{
+      var have={};elig.forEach(function(c){have[c.id]=1});
+      picked=elig.concat(due.filter(function(c){return !have[c.id]})).slice(0,max);
+    }
+    var route=[picked[0]],rest=picked.slice(1);
     while(rest.length){var l=route[route.length-1],bi=0;rest.forEach(function(c,i){if(dist(l,c)<dist(l,rest[bi]))bi=i});route.push(rest.splice(bi,1)[0])}
     ids=route.map(function(c){return c.id});
   }
@@ -573,7 +580,7 @@ function vClients(){
   var h='<h1>العملاء ('+S.customers.length+')</h1><div class="sub" id="sy">'+syText()+'</div>';
   var c=editId&&editId!=='new'?byId(editId):{name:'',address:'',phone:'',area:'',contact:'',position:''};
   if(editId){
-    h+='<div class="card"><label>الاسم</label><input id="fn" value="'+esc(c.name)+'"><label>العنوان</label><input id="fa" value="'+esc(c.address)+'" onfocus="autoLoc(this)"><button type="button" class="sm" style="margin-bottom:6px" onclick="useLoc()">📍 خد موقعي الحالي</button><input id="fl" placeholder="أو الصق إحداثيات / رابط الخرائط هنا" onchange="pasteLoc(this.value)" onpaste="var t=this;setTimeout(function(){pasteLoc(t.value)},60)"><div class="sub" id="lm">'+(c.gps?'📍 موقع GPS محفوظ':'')+'</div><label>رقم التليفون</label><input id="fp" type="tel" value="'+esc(c.phone)+'"><label>المنطقة / الحي</label><input id="fr" value="'+esc(c.area)+'"><label>اسم المسؤول اللي بتقابله</label><input id="fc" value="'+esc(c.contact)+'"><label>وظيفته</label><input id="fpo" value="'+esc(c.position)+'">'+(editId==='new'?'<label>مديونية سابقة عليه (اختياري)</label><input id="fo" type="number" inputmode="decimal" step="any">':'')+'';
+    h+='<div class="card"><label>الاسم</label><input id="fn" value="'+esc(c.name)+'"><label>العنوان</label><input id="fa" value="'+esc(c.address)+'" onfocus="autoLoc(this)"><button type="button" class="sm" style="margin-bottom:6px" onclick="useLoc()">📍 خد موقعي الحالي</button><input id="fl" placeholder="أو الصق إحداثيات / رابط الخرائط هنا" onchange="pasteLoc(this.value)" onpaste="var t=this;setTimeout(function(){pasteLoc(t.value)},60)"><div class="sub" id="lm">'+(c.gps?'📍 موقع GPS محفوظ':'')+'</div><label>رقم التليفون</label><input id="fp" type="tel" value="'+esc(c.phone)+'"><label>المنطقة / الحي</label><input id="fr" value="'+esc(c.area)+'"><label>اسم المسؤول اللي بتقابله</label><input id="fc" value="'+esc(c.contact)+'"><label>وظيفته</label><input id="fpo" value="'+esc(c.position)+'"><label>تاريخ آخر زيارة (لو زرته قبل كده)</label><input id="fl2" type="date" value="'+esc(c.last||'')+'">'+(editId==='new'?'<label>مديونية سابقة عليه (اختياري)</label><input id="fo" type="number" inputmode="decimal" step="any">':'')+'';
     h+='<div class="row"><button class="pri" onclick="saveC()">حفظ</button><button onclick="tab(1)">إلغاء</button>'+(editId!=='new'?'<button onclick="openAcct(\''+editId+'\')">🧾 الحساب</button><button onclick="delC()">🗑️ حذف</button>':'')+'</div></div>';
     return h;
   }
@@ -618,20 +625,20 @@ function applyLoc(la,ln){
 }
 function saveC(){
   var n=document.getElementById('fn').value.trim();if(!n){toast('اكتب اسم العميل');return}
-  var o={name:n,address:document.getElementById('fa').value.trim(),phone:document.getElementById('fp').value.trim(),area:document.getElementById('fr').value.trim(),contact:document.getElementById('fc').value.trim(),position:document.getElementById('fpo').value.trim()};
+  var o={name:n,address:document.getElementById('fa').value.trim(),phone:document.getElementById('fp').value.trim(),area:document.getElementById('fr').value.trim(),contact:document.getElementById('fc').value.trim(),position:document.getElementById('fpo').value.trim(),last:(document.getElementById('fl2')?document.getElementById('fl2').value:'')};
   if(pendLoc){o.lat=pendLoc.lat;o.lng=pendLoc.lng;o.gps=true;o.zone=pendLoc.zone||o.area}
-  if(editId==='new'){o.id='c'+Date.now();o.last='';S.customers.push(o);var ob=document.getElementById('fo'),ov=ob?parseFloat(ob.value):0;if(ov>0)S.ledger.push({id:'e'+Date.now(),cid:o.id,type:'open',date:today(),amount:ov,inv:'',note:''})}else Object.assign(byId(editId),o);
+  if(editId==='new'){o.id='c'+Date.now();S.customers.push(o);var ob=document.getElementById('fo'),ov=ob?parseFloat(ob.value):0;if(ov>0)S.ledger.push({id:'e'+Date.now(),cid:o.id,type:'open',date:today(),amount:ov,inv:'',note:''})}else Object.assign(byId(editId),o);
   save();tab(1);
 }
 async function delC(){if(!(await ask('حذف العميل وكل حساباته؟ مش هتقدر ترجّعه.','حذف')))return;S.customers=S.customers.filter(function(c){return c.id!==editId});S.ledger=S.ledger.filter(function(e){return e.cid!==editId});S.schedule.ids=S.schedule.ids.filter(function(i){return i!==editId});save();tab(1)}
 
 function vSet(){
   var s=S.settings;
-  return '<h1>الإعدادات</h1><div class="sub">المكان الثابت بيظهر كل يوم من الأحد للخميس</div><div class="card"><label>اسم المكان الثابت</label><input id="s1" value="'+esc(s.fixedName)+'" placeholder="مثلاً: الفرع الرئيسي"><label>وقت الذهاب إليه</label><input id="s2" type="time" value="'+esc(s.fixedTime)+'"><label>المدة (بالدقائق)</label><input id="s3" type="number" value="'+esc(s.fixedDur)+'"><label>بداية يوم العمل</label><input id="s4" type="time" value="'+esc(s.start)+'"><label>أقصى عدد زيارات في اليوم</label><input id="s5" type="number" min="1" max="15" value="'+esc(s.max)+'"><label>مدة الزيارة الواحدة (بالدقائق)</label><input id="s6" type="number" value="'+esc(s.visitDur)+'"><label>اسم الشركة (عنوان التقرير)</label><input id="s7" value="'+esc(s.company)+'"><label>اسم المندوب</label><input id="s8" value="'+esc(s.agent)+'"><label>العملة (للأوردرات والمديونيات)</label><input id="s9" value="'+esc(s.currency)+'"><label>اسم العلامة في كشف الحساب</label><input id="s10" value="'+esc(s.brand==null?'GUSTO':s.brand)+'"><label>الشعار النصي تحت الاسم</label><input id="s11" value="'+esc(s.tagline==null?'FLAVORS FOR ROYALTY':s.tagline)+'"><button class="pri full" onclick="saveS()">حفظ الإعدادات</button></div><div class="card"><div class="nm" style="margin-bottom:8px">💾 النسخة الاحتياطية</div><button class="full" onclick="backup()">⬇️ احفظ نسخة احتياطية</button><button class="full" onclick="document.getElementById(\'rf\').click()">⬆️ استرجع من نسخة</button><input id="rf" type="file" accept="application/json,.json" style="display:none" onchange="restore(this)"><div class="sub" id="sy">'+syText()+'</div><div class="sub" id="bm">'+esc(bkMsg||(S.lastBackup?'آخر نسخة: '+S.lastBackup:'لسه ما عملتش نسخة احتياطية'))+'</div></div>';
+  return '<h1>الإعدادات</h1><div class="sub">المكان الثابت بيظهر كل يوم من الأحد للخميس</div><div class="card"><label>اسم المكان الثابت</label><input id="s1" value="'+esc(s.fixedName)+'" placeholder="مثلاً: الفرع الرئيسي"><label>وقت الذهاب إليه</label><input id="s2" type="time" value="'+esc(s.fixedTime)+'"><label>المدة (بالدقائق)</label><input id="s3" type="number" value="'+esc(s.fixedDur)+'"><label>بداية يوم العمل</label><input id="s4" type="time" value="'+esc(s.start)+'"><label>أقصى عدد زيارات في اليوم</label><input id="s5" type="number" min="1" max="15" value="'+esc(s.max)+'"><label>مدة الزيارة الواحدة (بالدقائق)</label><input id="s6" type="number" value="'+esc(s.visitDur)+'"><label>اسم الشركة (عنوان التقرير)</label><input id="s7" value="'+esc(s.company)+'"><label>اسم المندوب</label><input id="s8" value="'+esc(s.agent)+'"><label>العملة (للأوردرات والمديونيات)</label><input id="s9" value="'+esc(s.currency)+'"><label>اسم العلامة في كشف الحساب</label><input id="s10" value="'+esc(s.brand==null?'GUSTO':s.brand)+'"><label>الشعار النصي تحت الاسم</label><input id="s11" value="'+esc(s.tagline==null?'FLAVORS FOR ROYALTY':s.tagline)+'"><label>أقل مدة بين زيارتين لنفس العميل (بالأيام)</label><input id="s12" type="number" min="0" value="'+esc(s.gap==null?7:s.gap)+'"><button class="pri full" onclick="saveS()">حفظ الإعدادات</button></div><div class="card"><div class="nm" style="margin-bottom:8px">💾 النسخة الاحتياطية</div><button class="full" onclick="backup()">⬇️ احفظ نسخة احتياطية</button><button class="full" onclick="document.getElementById(\'rf\').click()">⬆️ استرجع من نسخة</button><input id="rf" type="file" accept="application/json,.json" style="display:none" onchange="restore(this)"><div class="sub" id="sy">'+syText()+'</div><div class="sub" id="bm">'+esc(bkMsg||(S.lastBackup?'آخر نسخة: '+S.lastBackup:'لسه ما عملتش نسخة احتياطية'))+'</div></div>';
 }
 function saveS(){
   var g=function(i){return document.getElementById(i).value};
-  S.settings={fixedName:g('s1').trim(),fixedTime:g('s2')||'12:00',fixedDur:+g('s3')||60,start:g('s4')||'09:00',max:+g('s5')||7,visitDur:+g('s6')||40,company:g('s7').trim(),agent:g('s8').trim(),currency:g('s9').trim(),brand:g('s10').trim(),tagline:g('s11').trim()};
+  S.settings={fixedName:g('s1').trim(),fixedTime:g('s2')||'12:00',fixedDur:+g('s3')||60,start:g('s4')||'09:00',max:+g('s5')||7,visitDur:+g('s6')||40,company:g('s7').trim(),agent:g('s8').trim(),currency:g('s9').trim(),brand:g('s10').trim(),tagline:g('s11').trim(),gap:(g('s12')===''?7:+g('s12'))};
   save();tab(0);toast('تم الحفظ ✅');
 }
 function render(){
