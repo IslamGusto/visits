@@ -52,7 +52,7 @@ nav button.on{color:var(--pr);font-weight:700}
 <script>
 var DAYS=['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
 var S={customers:[],settings:{fixedName:'',fixedTime:'12:00',fixedDur:60,start:'09:00',max:7,visitDur:40},schedule:{date:'',ids:[]}};
-var cur=0,editId=null,q='',pendLoc=null,locTried=false,doneId=null,pdfMsg='',acctId=null,entType=null,salesF='all',entPre=null,invMsg='',bkMsg='',entBlob=null,salesM='',editEntId=null,saving=false,stmtFrom='',stmtTo='',histDay='';
+var cur=0,editId=null,q='',pendLoc=null,locTried=false,doneId=null,pdfMsg='',acctId=null,entType=null,salesF='all',entPre=null,invMsg='',bkMsg='',entBlob=null,salesM='',editEntId=null,saving=false,stmtFrom='',stmtTo='',histDay='',histEditId='';
 try{var raw=localStorage.getItem('visits_v1');if(raw){var p=JSON.parse(raw);if(p&&p.customers)S=Object.assign(S,p);S.settings=Object.assign({fixedName:'',fixedTime:'12:00',fixedDur:60,start:'09:00',max:7,visitDur:40},S.settings)}}catch(e){}
 S.settings=Object.assign({company:'Gusto Limited Company',agent:'ISLAM GAD',currency:'د.ك'},S.settings);S.log=S.log||{};S.ledger=S.ledger||[];S.history=S.history||{};if(S.schedule&&S.schedule.date&&!S.history[S.schedule.date])S.history[S.schedule.date]=(S.schedule.ids||[]).slice();
 function lsSave(){try{localStorage.setItem('visits_v1',JSON.stringify(S))}catch(e){}}
@@ -109,7 +109,7 @@ function today(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()
 function mins(t){var a=(t||'0:0').split(':');return (+a[0])*60+(+a[1]||0)}
 function fmt(m){var h=Math.floor(m/60)%24,mm=m%60,ap=h>=12?'م':'ص',h12=h%12||12;return h12+':'+String(mm).padStart(2,'0')+' '+ap}
 function byId(id){return S.customers.find(function(c){return c.id===id})}
-function tab(n){histDay='';acctId=null;entType=null;entPre=null;entBlob=null;editEntId=null;doneId=null;cur=n;editId=null;pendLoc=null;locTried=false;render()}
+function tab(n){histDay='';histEditId='';acctId=null;entType=null;entPre=null;entBlob=null;editEntId=null;doneId=null;cur=n;editId=null;pendLoc=null;locTried=false;render()}
 
 var geoMsg='';
 function setMsg(m){geoMsg=m;var e=document.getElementById('gm');if(e)e.textContent=m}
@@ -525,9 +525,9 @@ function pickCustomer(mode,target,id,openDn){
   if(openDn)doneId=id;
   syncHist();save();render();
 }
-function openPicker(mode,target){
-  ensureToday();
-  var inS={};S.schedule.ids.forEach(function(i){inS[i]=1});
+function openPicker(mode,target,D){
+  D=D||today();var isT=D===today();if(isT)ensureToday();
+  var inS={};dayIds(D).forEach(function(i){inS[i]=1});
   var d=document.createElement('div');d.style.cssText='position:fixed;inset:0;background:var(--bg);color:var(--tx);z-index:100;overflow:auto;padding:14px;padding-top:calc(14px + env(safe-area-inset-top,0px))';
   var w=document.createElement('div');w.style.cssText='max-width:560px;margin:0 auto';
   var hd=document.createElement('div');hd.className='row';hd.style.cssText='justify-content:space-between;margin-bottom:10px';
@@ -545,10 +545,10 @@ function openPicker(mode,target){
       card.innerHTML='<div class="row"><span class="nm">'+esc(c.name)+'</span>'+(c.area?'<span class="tag">'+esc(c.area)+'</span>':'')+'</div>'+(c.last?'<div class="ad">آخر زيارة: '+esc(dmy(c.last))+'</div>':'');
       if(mode==='add'){
         var r=document.createElement('div');r.className='row';
-        var b1=document.createElement('button');b1.className='sm';b1.textContent='➕ إضافة للجدول';b1.onclick=function(){d.remove();pickCustomer('add',null,c.id,false)};
-        var b2=document.createElement('button');b2.className='sm pri';b2.textContent='✅ زرته النهارده';b2.onclick=function(){d.remove();pickCustomer('add',null,c.id,true)};
+        var b1=document.createElement('button');b1.className='sm';b1.textContent='➕ إضافة للجدول';b1.onclick=function(){d.remove();(isT?pickCustomer('add',null,c.id,false):histPick(D,'add',null,c.id,false))};
+        var b2=document.createElement('button');b2.className='sm pri';b2.textContent='✅ زرته النهارده';b2.onclick=function(){d.remove();(isT?pickCustomer('add',null,c.id,true):histPick(D,'add',null,c.id,true))};
         r.appendChild(b1);r.appendChild(b2);card.appendChild(r);
-      }else card.onclick=function(){d.remove();pickCustomer('replace',target,c.id,false)};
+      }else card.onclick=function(){d.remove();(isT?pickCustomer('replace',target,c.id,false):histPick(D,'replace',target,c.id,false))};
       lst.appendChild(card);
     });
   }
@@ -564,15 +564,51 @@ function histCard(){
   return h+'</div>';
 }
 function vToday(){return vToday0()+histCard()}
-function openHist(d){if(!/^\d{4}-\d{2}-\d{2}$/.test(d||''))return;histDay=d;render();window.scrollTo(0,0)}
+function openHist(d){if(!/^\d{4}-\d{2}-\d{2}$/.test(d||''))return;histDay=d;histEditId='';render();window.scrollTo(0,0)}
+function dayIds(D){if(D===S.schedule.date)return S.schedule.ids;return S.history[D]||(S.history[D]=[])}
+function endDayEdit(D){if(D===S.schedule.date)S.history[D]=S.schedule.ids.slice();save();render()}
+function fixLast(id,D){var c=byId(id);if(!c||c.last!==D)return;var m='';Object.keys(S.log).forEach(function(d){if(S.log[d]&&S.log[d][id]&&d>m)m=d});c.last=m}
+function markLast(id,D){var c=byId(id);if(c&&(!c.last||D>c.last))c.last=D}
+async function hRemove(id){
+  var D=histDay;if(!(await ask('إزالة العميل ده من زيارات اليوم؟ لو كانت الزيارة متسجلة هتتمسح ملاحظاتها.','إزالة')))return;
+  var ids=dayIds(D),i=ids.indexOf(id);if(i>=0)ids.splice(i,1);
+  if(S.log[D]&&S.log[D][id]){delete S.log[D][id];fixLast(id,D)}
+  endDayEdit(D);
+}
+async function hUndone(id){
+  var D=histDay;if(!(await ask('إلغاء تسجيل الزيارة دي؟ هتتمسح ملاحظاتها.','إلغاء الزيارة')))return;
+  if(S.log[D])delete S.log[D][id];fixLast(id,D);endDayEdit(D);
+}
+function saveHistDone(id){
+  var D=histDay,c=byId(id);if(!c)return;
+  var ct=document.getElementById('dc').value.trim(),ps=document.getElementById('dp').value.trim(),nt=document.getElementById('dn').value.trim();
+  S.log[D]=S.log[D]||{};S.log[D][id]={contact:ct,pos:ps,note:nt};markLast(id,D);
+  if(ct)c.contact=ct;if(ps)c.position=ps;histEditId='';endDayEdit(D);
+}
+function histPick(D,mode,target,id,openDn){
+  var ids=dayIds(D);
+  if(mode==='replace'){
+    var i=ids.indexOf(target);if(i>=0)ids[i]=id;else ids.push(id);
+    var old=S.log[D]&&S.log[D][target];
+    if(old){var nc=byId(id)||{};S.log[D][id]={contact:nc.contact||'',pos:nc.position||'',note:old.note||''};delete S.log[D][target];fixLast(target,D);markLast(id,D)}
+  }else{ids.push(id);if(openDn)histEditId=id}
+  endDayEdit(D);
+}
 function vHist(){
   var d=histDay,rows=dayRows(d),dow=new Date(d+'T00:00:00').getDay(),done=rows.filter(function(x){return x.done}).length;
-  var h='<button class="sm" onclick="histDay=\'\';render()">→ رجوع</button><h1 style="margin-top:12px">زيارات '+esc(dmy(d))+'</h1><div class="sub">'+DAYS[dow]+' — تمت '+done+' من '+rows.length+'</div>';
+  var h='<button class="sm" onclick="histDay=\'\';histEditId=\'\';render()">→ رجوع</button><h1 style="margin-top:12px">زيارات '+esc(dmy(d))+'</h1><div class="sub">'+DAYS[dow]+' — تمت '+done+' من '+rows.length+'</div>';
+  h+='<button class="btn full" onclick="openPicker(\'add\',null,histDay)">➕ إضافة زيارة لليوم ده</button>';
   if(rows.length)h+='<button class="btn pri full" onclick="makePdf(histDay)">📄 اطلع تقرير اليوم ده PDF</button><div class="sub" id="pm">'+esc(pdfMsg)+'</div>';
   else h+='<div class="empty">مفيش زيارات مسجلة في اليوم ده.</div>';
   rows.forEach(function(x){
-    var c=x.c,l=x.l;
-    h+='<div class="card'+(x.done?' done':'')+'"><div class="row" style="justify-content:space-between"><span class="nm">'+esc(c.name)+'</span><span>'+(x.done?'✅ تمت':'❌ لم تتم')+'</span></div>'+(c.area?'<div class="ad">'+esc(c.area)+'</div>':'')+(x.done&&l?'<div class="ad">👤 '+esc([l.contact,l.pos].filter(Boolean).join(' / ')||'-')+(l.note?' — '+esc(l.note):'')+'</div>':'')+'</div>';
+    var c=x.c,l=x.l,id=c.id;
+    h+='<div class="card'+(x.done?' done':'')+'"><div class="row" style="justify-content:space-between"><span class="nm">'+esc(c.name)+'</span><span>'+(x.done?'✅ تمت':'❌ لم تتم')+'</span></div>'+(c.area?'<div class="ad">'+esc(c.area)+'</div>':'')+(x.done&&l?'<div class="ad">👤 '+esc([l.contact,l.pos].filter(Boolean).join(' / ')||'-')+(l.note?' — '+esc(l.note):'')+'</div>':'');
+    if(histEditId===id){
+      h+='<div style="margin-top:8px"><label>اسم المسؤول اللي قابلته</label><input id="dc" value="'+esc((l&&l.contact)||c.contact||'')+'"><label>وظيفته</label><input id="dp" value="'+esc((l&&l.pos)||c.position||'')+'"><label>عملت إيه في الزيارة؟</label><textarea id="dn" rows="3">'+esc(l?l.note:'')+'</textarea><div class="row"><button class="pri" onclick="saveHistDone(\''+id+'\')">حفظ</button><button onclick="histEditId=\'\';render()">إلغاء</button></div></div>';
+    }else{
+      h+='<div class="row" style="margin-top:6px">'+(x.done?'<button class="sm" onclick="histEditId=\''+id+'\';render()">✏️ تعديل</button><button class="sm" onclick="hUndone(\''+id+'\')">↩️ إلغاء الزيارة</button>':'<button class="sm pri" onclick="histEditId=\''+id+'\';render()">✅ تمت الزيارة</button>')+'<button class="sm" onclick="openPicker(\'replace\',\''+id+'\',histDay)">🔁 استبدال</button><button class="sm" onclick="hRemove(\''+id+'\')">🗑️ إزالة</button></div>';
+    }
+    h+='</div>';
   });
   return h;
 }
