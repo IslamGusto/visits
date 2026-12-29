@@ -555,22 +555,77 @@ function dayRows(date){
   Object.keys(lg).forEach(function(id){if(byId(id)&&!seen[id]){seen[id]=1;ids.push(id)}});
   return ids.map(function(id){return {c:byId(id),l:lg[id],done:!!lg[id]}});
 }
-function reportHtml(date){
-  date=date||today();var d=new Date(date+'T00:00:00'),ds=d.getDate()+' '+d.toLocaleString('en-GB',{month:'short'})+' '+d.getFullYear();
-  var rows=dayRows(date);
+function rptHtml(rows,label,start){
   var bd='border:1.5px solid #000;',td='style="'+bd+'padding:7px 8px;font-size:15px;text-align:center" dir="auto"';
   var h='<div style="font-family:Arial,Tahoma,sans-serif;color:#000;background:#fff;padding:0;direction:ltr;text-align:left">';
   h+='<div style="'+bd+'text-align:center;font-size:24px;font-weight:700;padding:16px">'+esc(S.settings.company)+' Daily Plan</div>';
-  h+='<div style="'+bd+'border-top:0;padding:8px 8px 14px;font-size:16px;font-weight:700;direction:ltr;text-align:left">Date:<br><span style="display:inline-block;border-bottom:1.5px solid #000;min-width:240px;padding:4px 8px 0 8px;margin-top:4px">'+esc(ds)+'</span></div>';
+  h+='<div style="'+bd+'border-top:0;padding:8px 8px 14px;font-size:16px;font-weight:700;direction:ltr;text-align:left">Date:<br><span style="display:inline-block;border-bottom:1.5px solid #000;min-width:240px;padding:4px 8px 0 8px;margin-top:4px">'+esc(label)+'</span></div>';
   h+='<div style="'+bd+'border-top:0;padding:10px 8px;font-size:16px;font-weight:700;direction:ltr;text-align:left">Sales Agent: '+esc(S.settings.agent)+'</div>';
   h+='<table style="width:100%;border-collapse:collapse;direction:ltr"><tr>';
   ['S.No.','Company Name','Area','Name/ Position','Phone Number','Remarks'].forEach(function(x){h+='<th style="'+bd+'padding:10px;font-size:15px;text-align:center">'+x+'</th>'});
   h+='</tr>';
   rows.forEach(function(r,i){
     var c=r.c,l=r.l,dn=r.done;
-    h+='<tr><td '+td+'><u>'+(i+1)+'</u></td><td '+td.replace('text-align:center','text-align:left')+'>'+esc(c.name)+'</td><td '+td+'>'+esc(c.area||c.zone||'')+'</td><td '+td+'>'+esc([(l&&l.contact)||c.contact||'',(l&&l.pos)||c.position||''].filter(Boolean).join(' / '))+'</td><td '+td+' dir="ltr">'+esc(c.phone)+'</td><td '+td+'>'+(dn?esc((l&&l.note)||'تمت الزيارة'):'لم تتم الزيارة')+'</td></tr>';
+    h+='<tr><td '+td+'><u>'+((start||0)+i+1)+'</u></td><td '+td.replace('text-align:center','text-align:left')+'>'+esc(c.name)+'</td><td '+td+'>'+esc(c.area||c.zone||'')+'</td><td '+td+'>'+esc([(l&&l.contact)||c.contact||'',(l&&l.pos)||c.position||''].filter(Boolean).join(' / '))+'</td><td '+td+' dir="ltr">'+esc(c.phone)+'</td><td '+td+'>'+(dn?esc((l&&l.note)||'تمت الزيارة'):'لم تتم الزيارة')+'</td></tr>';
   });
   return h+'</table></div>';
+}
+function reportHtml(date){
+  date=date||today();var d=new Date(date+'T00:00:00'),ds=d.getDate()+' '+d.toLocaleString('en-GB',{month:'short'})+' '+d.getFullYear();
+  return rptHtml(dayRows(date),ds,0);
+}
+var mdFrom='',mdTo='',mdMsg='';
+function fmtD(x){return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0')}
+function yday(){var x=new Date(today()+'T00:00:00');x.setDate(x.getDate()-1);return fmtD(x)}
+function mdRange(){return {from:mdFrom||yday(),to:mdTo||today()}}
+function visitDays(){
+  var set={};Object.keys(S.log||{}).forEach(function(d){set[d]=1});Object.keys(S.history||{}).forEach(function(d){set[d]=1});if(S.schedule&&S.schedule.date)set[S.schedule.date]=1;
+  return Object.keys(set).sort().filter(function(d){return dayRows(d).length>0});
+}
+function mdDays(from,to){return visitDays().filter(function(d){return d>=from&&d<=to})}
+function mdLabel(days){
+  var g={},order=[];
+  days.forEach(function(d){var k=d.slice(0,7);if(!g[k]){g[k]=[];order.push(k)}g[k].push(+d.slice(8,10))});
+  return order.map(function(k){return g[k].join('&')+' '+MN[+k.slice(5,7)-1].slice(0,3)+' '+k.slice(0,4)}).join(' & ');
+}
+function setMdMsg(m){mdMsg=m;var e=document.getElementById('mm');if(e)e.textContent=m}
+function mdPrev(){
+  var e=document.getElementById('mp');if(!e)return;
+  var r=mdRange();if(r.from>r.to){e.textContent='تاريخ البداية بعد تاريخ النهاية';return}
+  var days=mdDays(r.from,r.to),n=0,dn=0;
+  days.forEach(function(d){dayRows(d).forEach(function(x){n++;if(x.done)dn++})});
+  e.textContent=n?days.length+' يوم ('+mdLabel(days)+') · '+n+' زيارة · تمت '+dn:'مفيش زيارات في الفترة دي';
+}
+function setMd(n){
+  var v=visitDays();if(!v.length)return;
+  var pick=v.slice(-n);mdFrom=pick[0];mdTo=pick[pick.length-1];
+  var a=document.getElementById('mf'),b=document.getElementById('mt');if(a)a.value=mdFrom;if(b)b.value=mdTo;mdPrev();
+}
+function mdCard(){
+  var r=mdRange();
+  return '<div class="card"><div class="nm" style="margin-bottom:6px">📄 تقرير زيارات أكتر من يوم (ملف واحد)</div><div class="row"><div style="flex:1;min-width:130px"><label>من تاريخ</label><input type="date" id="mf" value="'+esc(r.from)+'" onchange="mdFrom=this.value;mdPrev()"></div><div style="flex:1;min-width:130px"><label>إلى تاريخ</label><input type="date" id="mt" value="'+esc(r.to)+'" onchange="mdTo=this.value;mdPrev()"></div></div><div class="row" style="margin-bottom:8px"><button class="sm" onclick="setMd(2)">آخر يومين فيهم زيارات</button><button class="sm" onclick="setMd(3)">آخر 3 أيام</button></div><div class="sub" id="mp"></div><button class="pri full" onclick="makeMultiPdf()">📄 اطلع تقرير الفترة PDF</button><div class="sub" id="mm">'+esc(mdMsg)+'</div></div>';
+}
+async function makeMultiPdf(){
+  var r=mdRange();
+  if(r.from>r.to){setMdMsg('تاريخ البداية بعد تاريخ النهاية.');return}
+  var days=mdDays(r.from,r.to),rows=[];
+  days.forEach(function(d){dayRows(d).forEach(function(x){rows.push(x)})});
+  if(!rows.length){setMdMsg('مفيش زيارات في الفترة دي.');return}
+  if(!window.html2canvas||!window.jspdf){setMdMsg('مكتبة الـ PDF ما اتحمّلتش. اتأكد من الإنترنت وجرّب تاني.');return}
+  setMdMsg('جاري تجهيز التقرير…');
+  var label=mdLabel(days),per=13,pgs=Math.ceil(rows.length/per),pdf=null;
+  try{
+    for(var p=0;p<pgs;p++){
+      var el=document.createElement('div');el.style.cssText='position:fixed;left:-10000px;top:0;width:1100px;background:#fff;color:#000';
+      el.innerHTML=rptHtml(rows.slice(p*per,(p+1)*per),label,p*per);document.body.appendChild(el);
+      var cv;try{cv=await html2canvas(el,{scale:2,backgroundColor:'#ffffff'})}finally{el.remove()}
+      if(!pdf)pdf=new window.jspdf.jsPDF({orientation:'landscape',unit:'pt',format:'a4'});else pdf.addPage();
+      var pw=pdf.internal.pageSize.getWidth(),ph=pdf.internal.pageSize.getHeight(),m=24,sc=Math.min((pw-2*m)/cv.width,(ph-2*m)/cv.height);
+      pdf.addImage(cv.toDataURL('image/jpeg',0.92),'JPEG',m,m,cv.width*sc,cv.height*sc);
+    }
+    await DL.save({filename:'Daily-Plan-'+days[0]+(days.length>1?'_to_'+days[days.length-1]:'')+'.pdf',data:pdf.output('blob')});
+    setMdMsg('تم تجهيز التقرير ✅');
+  }catch(e){setMdMsg('حصلت مشكلة في تجهيز الملف، جرّب تاني.')}
 }
 async function makePdf(date){
   date=(typeof date==='string'&&date)||today();
@@ -642,7 +697,7 @@ function histCard(){
   var ds=Object.keys(dates).sort().reverse().slice(0,10);
   var h='<div class="card" style="margin-top:16px"><div class="nm" style="margin-bottom:6px">📚 سجل الزيارات السابقة</div><label>اختار اليوم</label><input type="date" id="hd" value="'+today()+'"><button class="btn full" onclick="openHist(document.getElementById(\'hd\').value)">عرض زيارات اليوم ده</button>';
   if(ds.length){h+='<div class="sub">آخر الأيام (تمت/المجدولة):</div><div class="days">';ds.forEach(function(d){var r=dayRows(d),n=r.filter(function(x){return x.done}).length;h+='<button class="sm" onclick="openHist(\''+d+'\')">'+esc(dmy(d))+' ('+n+'/'+r.length+')</button>'});h+='</div>'}
-  return h+'</div>';
+  return h+'</div>'+mdCard();
 }
 function vToday(){return vToday0()+histCard()}
 function openHist(d){if(!/^\d{4}-\d{2}-\d{2}$/.test(d||''))return;histDay=d;histEditId='';render();window.scrollTo(0,0)}
@@ -764,6 +819,7 @@ function render(){
   if(cur===1&&!editId)list();
   hydrateImgs();
   if(cur===3&&!acctId&&!histDay)repPrev();
+  if(cur===0&&!acctId&&!histDay)mdPrev();
 }
 render();
 try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
